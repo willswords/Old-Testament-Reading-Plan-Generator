@@ -1,0 +1,5 @@
+{
+  "name": "Old Testament Reading Plan Generator",
+  "description": "Generate a customized Old Testament reading plan based on chapters, duration, and number of readers.",
+  "requestFramePermissions": []
+}

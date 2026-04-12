@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #E4E3E0;
+  --color-ink: #141414;
+  --color-paper: #FFFFFF;
+}
+
+@layer base {
+  :root {
+    --bg: #E4E3E0;
+    --ink: #141414;
+    --paper: #FFFFFF;
+    --paper-alt: rgba(20, 20, 20, 0.05);
+    --border: #141414;
+  }
+
+  .dark {
+    --bg: #141414;
+    --ink: #E4E3E0;
+    --paper: #1A1A1A;
+    --paper-alt: rgba(228, 227, 224, 0.05);
+    --border: #E4E3E0;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  @media print {
+    header, aside, .no-print {
+      display: none !important;
+    }
+    main {
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    .print-only {
+      display: block !important;
+    }
+    body {
+      background-color: white !important;
+      color: black !important;
+    }
+  }
+}
