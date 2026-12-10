@@ -1,14 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { OLD_TESTAMENT } from './data/bibleData';
-import { COME_FOLLOW_ME_2026_SCHEDULE } from './data/cfmData';
-import { calculateReadingPlan, calculateComeFollowMeReadingPlan, ReadingDay, getScriptureUrl, getDayScriptureUrl, splitAssignmentByChapter } from './utils/readingPlan';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { OLD_TESTAMENT, NEW_TESTAMENT, ChapterRef, Testament, getBibleBook } from './data/bibleData';
+import { COME_FOLLOW_ME_2026_SCHEDULE, COME_FOLLOW_ME_2027_SCHEDULE } from './data/cfmData';
+import { calculateReadingPlan, calculateComeFollowMeReadingPlan, ReadingDay, getScriptureUrl, getDayScriptureUrl, splitAssignmentByChapter, BibleSource } from './utils/readingPlan';
 import { 
   Calendar, 
   Users, 
   BookOpen, 
   Share2,
   Printer, 
-  LayoutGrid,
+  LayoutGrid, 
   ClipboardList,
   Save,
   ChevronLeft,
@@ -24,7 +24,10 @@ import {
   Plus,
   Minus,
   Download,
-  ChevronDown
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+  SlidersHorizontal
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { utils, writeFile } from 'xlsx';
@@ -41,7 +44,8 @@ import {
 
 export default function App() {
   // Configuration State
-  const [planType, setPlanType] = useState<'custom' | 'comeFollowMe2026'>('comeFollowMe2026');
+  const [planType, setPlanType] = useState<'custom' | 'comeFollowMe2026' | 'comeFollowMe2027'>('comeFollowMe2026');
+  const [customTestament, setCustomTestament] = useState<Testament>('ot');
   const [selectedWeekId, setSelectedWeekId] = useState<number>(() => {
     const startDate = new Date(2025, 11, 29); // Dec 29, 2025
     const today = new Date();
@@ -69,8 +73,8 @@ export default function App() {
   const [personCaps, setPersonCaps] = useState<(number | null)[]>([null]);
   const [showNames, setShowNames] = useState(true);
   const [splitMultiChapter, setSplitMultiChapter] = useState(true);
+  const [bibleSource, setBibleSource] = useState<BibleSource>('church');
 
-  const [plan, setPlan] = useState<ReadingDay[] | null>(null);
   const [absences, setAbsences] = useState<Record<number, number[]>>({});
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
@@ -82,6 +86,20 @@ export default function App() {
     return (saved as 'light' | 'dark') || 'light';
   });
   const [today, setToday] = useState(new Date());
+
+  // Collapsible sidebar state (persisted in localStorage)
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    const saved = localStorage.getItem('bible-reading-plan-sidebar-open');
+    return saved !== null ? saved === 'true' : true;
+  });
+
+  const toggleSidebar = () => {
+    setIsSidebarOpen(prev => {
+      const next = !prev;
+      localStorage.setItem('bible-reading-plan-sidebar-open', String(next));
+      return next;
+    });
+  };
 
   // Update today's date periodically to ensure highlighting moves automatically
   useEffect(() => {
@@ -118,6 +136,7 @@ export default function App() {
       try {
         const settings = JSON.parse(saved);
         if (settings.planType) setPlanType(settings.planType);
+        if (settings.customTestament) setCustomTestament(settings.customTestament);
         if (settings.selectedWeekId !== undefined) setSelectedWeekId(settings.selectedWeekId);
         if (settings.startBookIdx !== undefined) setStartBookIdx(settings.startBookIdx);
         if (settings.startChapterIdx !== undefined) setStartChapterIdx(settings.startChapterIdx);
@@ -132,6 +151,7 @@ export default function App() {
         if (settings.personCaps) setPersonCaps(settings.personCaps);
         if (settings.showNames !== undefined) setShowNames(settings.showNames);
         if (settings.splitMultiChapter !== undefined) setSplitMultiChapter(settings.splitMultiChapter);
+        if (settings.bibleSource) setBibleSource(settings.bibleSource);
         if (settings.absences) setAbsences(settings.absences);
       } catch (e) {
         console.error('Failed to load settings', e);
@@ -143,6 +163,7 @@ export default function App() {
     const isSilent = silent === true;
     const settings = {
       planType,
+      customTestament,
       selectedWeekId,
       startBookIdx,
       startChapterIdx,
@@ -157,6 +178,7 @@ export default function App() {
       personCaps,
       showNames,
       splitMultiChapter,
+      bibleSource,
       absences
     };
     localStorage.setItem('bible-reading-plan-settings', JSON.stringify(settings));
@@ -179,6 +201,9 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
+  const isCfm = planType === 'comeFollowMe2026' || planType === 'comeFollowMe2027';
+  const currentCfmSchedule = planType === 'comeFollowMe2027' ? COME_FOLLOW_ME_2027_SCHEDULE : COME_FOLLOW_ME_2026_SCHEDULE;
+
   const handlePrevWeek = () => {
     if (selectedWeekId > 1) {
       setSelectedWeekId(selectedWeekId - 1);
@@ -190,84 +215,34 @@ export default function App() {
   const handleNextWeek = () => {
     if (selectedWeekId === -1) {
       setSelectedWeekId(1);
-    } else if (selectedWeekId < COME_FOLLOW_ME_2026_SCHEDULE.length) {
+    } else if (selectedWeekId < currentCfmSchedule.length) {
       setSelectedWeekId(selectedWeekId + 1);
     }
   };
 
   const handleThisWeek = () => {
-    const startDate = new Date(2025, 11, 29); // Dec 29, 2025
-    const today = new Date();
-    const diffTime = today.getTime() - startDate.getTime();
+    const is2027 = planType === 'comeFollowMe2027';
+    const startDateVal = is2027 ? new Date(2026, 11, 28) : new Date(2025, 11, 29);
+    const todayDate = new Date();
+    const diffTime = todayDate.getTime() - startDateVal.getTime();
     const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
     const weekIndex = Math.floor(diffDays / 7);
-    const currentWeekId = Math.max(1, Math.min(COME_FOLLOW_ME_2026_SCHEDULE.length, weekIndex + 1));
+    const currentWeekId = Math.max(1, Math.min(currentCfmSchedule.length, weekIndex + 1));
     setSelectedWeekId(currentWeekId);
   };
 
-  // Derived Values
-  const startBook = OLD_TESTAMENT[startBookIdx];
-  const endBook = OLD_TESTAMENT[endBookIdx];
-
-  const getDistributionData = () => {
-    if (!plan) return [];
-    
-    const dist: { [key: string]: number } = {};
-    
-    const filteredPlan = plan.filter((_, idx) => {
-      if (planType !== 'comeFollowMe2026' || selectedWeekId === -1) return true;
-      const weekIdx = Math.floor(idx / 7);
-      return weekIdx === (selectedWeekId - 1);
-    });
-
-    filteredPlan.forEach(day => {
-      day.assignments.forEach(as => {
-        if (as.verseCount <= 0) return;
-
-        let currentBookIdx = as.startRef.bookIndex;
-        let currentChapterIdx = as.startRef.chapterIndex;
-        let currentVerse = as.startVerse;
-        let remainingVerses = as.verseCount;
-
-        while (remainingVerses > 0) {
-          const book = OLD_TESTAMENT[currentBookIdx];
-          const chapterVerseCount = book.chapters[currentChapterIdx];
-          const versesInThisChapter = Math.min(remainingVerses, chapterVerseCount - (currentVerse - 1));
-          
-          const key = `${book.name} ${currentChapterIdx + 1}`;
-          dist[key] = (dist[key] || 0) + versesInThisChapter;
-          
-          remainingVerses -= versesInThisChapter;
-          if (remainingVerses > 0) {
-            currentChapterIdx++;
-            if (currentChapterIdx >= book.chapters.length) {
-              currentBookIdx++;
-              currentChapterIdx = 0;
-            }
-            currentVerse = 1;
-          }
-        }
-      });
-    });
-
-    return Object.entries(dist)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => {
-        const parseKey = (key: string) => {
-          const lastSpace = key.lastIndexOf(' ');
-          const bookName = key.substring(0, lastSpace);
-          const chapterNum = parseInt(key.substring(lastSpace + 1));
-          const bookIdx = OLD_TESTAMENT.findIndex(b => b.name === bookName);
-          return { bookIdx, chapterNum };
-        };
-        const infoA = parseKey(a.name);
-        const infoB = parseKey(b.name);
-        if (infoA.bookIdx !== infoB.bookIdx) return infoA.bookIdx - infoB.bookIdx;
-        return infoA.chapterNum - infoB.chapterNum;
-      });
+  const handleTestamentChange = (t: Testament) => {
+    setCustomTestament(t);
+    setStartBookIdx(0);
+    setStartChapterIdx(0);
+    setEndBookIdx(0);
+    setEndChapterIdx(0);
   };
 
-  const distributionData = getDistributionData();
+  // Derived Values
+  const currentBookList = customTestament === 'nt' ? NEW_TESTAMENT : OLD_TESTAMENT;
+  const startBook = currentBookList[startBookIdx] || currentBookList[0];
+  const endBook = currentBookList[endBookIdx] || currentBookList[0];
 
   const handleNumPeopleChange = (val: number) => {
     const n = Math.max(1, Math.min(10, val));
@@ -284,32 +259,135 @@ export default function App() {
     }
   };
 
-  const handleGenerate = () => {
-    if (planType === 'comeFollowMe2026') {
-      const generatedPlan = calculateComeFollowMeReadingPlan(numPeople, personCaps, absences);
-      setPlan(generatedPlan);
-      return;
-    }
+  // Live Auto-Generated Reading Plan
+  const plan = useMemo<ReadingDay[] | null>(() => {
+    try {
+      if (planType === 'comeFollowMe2026' || planType === 'comeFollowMe2027') {
+        const scheduleType = planType === 'comeFollowMe2027' ? '2027' : '2026';
+        return calculateComeFollowMeReadingPlan(numPeople, personCaps, absences, scheduleType);
+      }
 
-    let days = numDays;
-    if (durationMode === 'dates') {
-      const start = new Date(startDate);
-      const end = new Date(endDate);
-      const diffTime = Math.abs(end.getTime() - start.getTime());
-      days = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-    }
+      let days = numDays;
+      if (durationMode === 'dates') {
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+        const diffTime = Math.abs(end.getTime() - start.getTime());
+        days = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1);
+      }
 
-    const generatedPlan = calculateReadingPlan(
-      { bookIndex: startBookIdx, chapterIndex: startChapterIdx },
-      { bookIndex: endBookIdx, chapterIndex: endChapterIdx },
-      days,
-      new Date(startDate),
-      numPeople,
-      personCaps,
-      absences
-    );
-    setPlan(generatedPlan);
-  };
+      const bookList = customTestament === 'nt' ? NEW_TESTAMENT : OLD_TESTAMENT;
+      const safeStartBookIdx = Math.max(0, Math.min(bookList.length - 1, startBookIdx));
+      const safeEndBookIdx = Math.max(0, Math.min(bookList.length - 1, endBookIdx));
+      const safeStartChapIdx = Math.max(0, Math.min((bookList[safeStartBookIdx]?.chapters.length || 1) - 1, startChapterIdx));
+      const safeEndChapIdx = Math.max(0, Math.min((bookList[safeEndBookIdx]?.chapters.length || 1) - 1, endChapterIdx));
+
+      let sBook = safeStartBookIdx;
+      let sChap = safeStartChapIdx;
+      let eBook = safeEndBookIdx;
+      let eChap = safeEndChapIdx;
+
+      if (sBook > eBook || (sBook === eBook && sChap > eChap)) {
+        eBook = sBook;
+        eChap = sChap;
+      }
+
+      return calculateReadingPlan(
+        { bookIndex: sBook, chapterIndex: sChap, testament: customTestament },
+        { bookIndex: eBook, chapterIndex: eChap, testament: customTestament },
+        Math.max(1, days || 1),
+        new Date(startDate || new Date()),
+        Math.max(1, numPeople),
+        personCaps,
+        absences,
+        customTestament
+      );
+    } catch (e) {
+      console.error('Failed to generate reading plan automatically', e);
+      return null;
+    }
+  }, [
+    planType,
+    customTestament,
+    startBookIdx,
+    startChapterIdx,
+    endBookIdx,
+    endChapterIdx,
+    durationMode,
+    numDays,
+    startDate,
+    endDate,
+    numPeople,
+    personCaps,
+    absences
+  ]);
+
+  const distributionData = useMemo(() => {
+    if (!plan) return [];
+    
+    const dist: { [key: string]: number } = {};
+    
+    const isCfmPlan = planType === 'comeFollowMe2026' || planType === 'comeFollowMe2027';
+    const filteredPlan = plan.filter((_, idx) => {
+      if (!isCfmPlan || selectedWeekId === -1) return true;
+      const weekIdx = Math.floor(idx / 7);
+      return weekIdx === (selectedWeekId - 1);
+    });
+
+    filteredPlan.forEach(day => {
+      day.assignments.forEach(personAs => {
+        personAs.forEach(as => {
+          if (as.verseCount <= 0) return;
+
+          const testament = as.startRef.testament || (planType === 'comeFollowMe2027' ? 'nt' : 'ot');
+          let currentBookIdx = as.startRef.bookIndex;
+          let currentChapterIdx = as.startRef.chapterIndex;
+          let currentVerse = as.startVerse;
+          let remainingVerses = as.verseCount;
+
+          while (remainingVerses > 0) {
+            const book = getBibleBook(currentBookIdx, testament);
+            const chapterVerseCount = book.chapters[currentChapterIdx] || 1;
+            const versesInThisChapter = Math.min(remainingVerses, chapterVerseCount - (currentVerse - 1));
+            
+            const key = `${book.name} ${currentChapterIdx + 1}`;
+            dist[key] = (dist[key] || 0) + versesInThisChapter;
+            
+            remainingVerses -= versesInThisChapter;
+            if (remainingVerses > 0) {
+              currentChapterIdx++;
+              if (currentChapterIdx >= book.chapters.length) {
+                currentBookIdx++;
+                currentChapterIdx = 0;
+              }
+              currentVerse = 1;
+            }
+          }
+        });
+      });
+    });
+
+    return Object.entries(dist)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => {
+        const parseKey = (key: string) => {
+          const lastSpace = key.lastIndexOf(' ');
+          const bookName = key.substring(0, lastSpace);
+          const chapterNum = parseInt(key.substring(lastSpace + 1));
+          let bIdx = OLD_TESTAMENT.findIndex(b => b.name === bookName);
+          let testVal = 0;
+          if (bIdx === -1) {
+            bIdx = NEW_TESTAMENT.findIndex(b => b.name === bookName);
+            testVal = 1;
+          }
+          return { testVal, bookIdx: bIdx, chapterNum };
+        };
+        const infoA = parseKey(a.name);
+        const infoB = parseKey(b.name);
+        if (infoA.testVal !== infoB.testVal) return infoA.testVal - infoB.testVal;
+        if (infoA.bookIdx !== infoB.bookIdx) return infoA.bookIdx - infoB.bookIdx;
+        return infoA.chapterNum - infoB.chapterNum;
+      });
+  }, [plan, planType, selectedWeekId]);
 
   const toggleAbsence = (dayNumber: number, personIndex: number) => {
     setAbsences(prev => {
@@ -326,18 +404,11 @@ export default function App() {
     });
   };
 
-  // Auto-regenerate plan when absences change if a plan already exists
-  useEffect(() => {
-    if (plan) {
-      handleGenerate();
-    }
-  }, [absences]);
-
   const handleExportExcel = () => {
     if (!plan) return;
 
     const filteredPlan = plan.filter((_, idx) => {
-      if (planType !== 'comeFollowMe2026' || selectedWeekId === -1) return true;
+      if (!isCfm || selectedWeekId === -1) return true;
       const weekIdx = Math.floor(idx / 7);
       return weekIdx === (selectedWeekId - 1);
     });
@@ -350,11 +421,9 @@ export default function App() {
         data.push([day.weekTitle]);
       }
       
-      const assignments = day.assignments.map(a => {
-        if (splitMultiChapter) {
-          return splitAssignmentByChapter(a).map(sa => sa.description).join('\n');
-        }
-        return a.description;
+      const assignments = day.assignments.map(personAs => {
+        const allAs = personAs.flatMap(a => splitMultiChapter ? splitAssignmentByChapter(a) : [a]);
+        return allAs.map(a => a.description).join('\n');
       });
 
       data.push([
@@ -375,7 +444,7 @@ export default function App() {
     if (!plan) return;
 
     const filteredPlan = plan.filter((_, idx) => {
-      if (planType !== 'comeFollowMe2026' || selectedWeekId === -1) return true;
+      if (!isCfm || selectedWeekId === -1) return true;
       const weekIdx = Math.floor(idx / 7);
       return weekIdx === (selectedWeekId - 1);
     });
@@ -384,17 +453,13 @@ export default function App() {
     const data: any[][] = [header];
 
     filteredPlan.forEach(day => {
-      // For CSV, we might want to skip week titles or handle them differently, 
-      // but keeping them as rows is fine for a simple CSV.
       if (day.weekTitle) {
         data.push([day.weekTitle]);
       }
 
-      const assignments = day.assignments.map(a => {
-        if (splitMultiChapter) {
-          return splitAssignmentByChapter(a).map(sa => sa.description).join('\n');
-        }
-        return a.description;
+      const assignments = day.assignments.map(personAs => {
+        const allAs = personAs.flatMap(a => splitMultiChapter ? splitAssignmentByChapter(a) : [a]);
+        return allAs.map(a => a.description).join('\n');
       });
 
       data.push([
@@ -434,142 +499,224 @@ export default function App() {
       try {
         await navigator.share({
           files: [file],
-          title: 'Old Testament Reading Plan',
-          text: 'Check out our interactive reading plan!'
+          title: 'Scripture Reading Plan',
+          text: 'Check out our interactive scripture reading plan!'
         });
       } catch (error) {
         if ((error as any).name !== 'AbortError') {
           console.error('Error sharing:', error);
-          alert('Sharing failed. You can still download the HTML file and send it manually.');
+          handleExportHTML();
+          setSaveStatus('Shared HTML file downloaded');
+          setTimeout(() => setSaveStatus(null), 3500);
         }
       }
     } else {
-      alert('Your browser does not support direct file sharing. Please download the HTML file and send it manually.');
+      handleExportHTML();
+      setSaveStatus('Plan HTML downloaded');
+      setTimeout(() => setSaveStatus(null), 3500);
     }
+  };
+
+  const escapeHtml = (str: string) =>
+    str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const toUnicodeStyle = (str: string, style: 'bold' | 'italic' | 'boldItalic') => {
+    const ranges = {
+      bold: { upper: 0x1d5d4, lower: 0x1d5ee, digit: 0x1d7ec },
+      italic: { upper: 0x1d608, lower: 0x1d622 },
+      boldItalic: { upper: 0x1d63c, lower: 0x1d656 },
+    }[style];
+
+    return Array.from(str)
+      .map(ch => {
+        const code = ch.charCodeAt(0);
+        if (code >= 65 && code <= 90) return String.fromCodePoint(ranges.upper + (code - 65));
+        if (code >= 97 && code <= 122) return String.fromCodePoint(ranges.lower + (code - 97));
+        if ('digit' in ranges && ranges.digit && code >= 48 && code <= 57) {
+          return String.fromCodePoint(ranges.digit + (code - 48));
+        }
+        return ch;
+      })
+      .join('');
+  };
+
+  const generateTodayText = (day: ReadingDay) => {
+    const dateStr = day.date
+      .toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      })
+      .toUpperCase();
+
+    const lines: string[] = [
+      toUnicodeStyle("Today's Reading", 'boldItalic'),
+      dateStr,
+      toUnicodeStyle('Tap the verses next to your name to open them in the currently set translation.', 'italic'),
+      toUnicodeStyle('DAY', 'bold'),
+      String(day.dayNumber),
+      toUnicodeStyle('TOTAL', 'bold'),
+      `${day.totalVerses} ${day.totalVerses === 1 ? 'Verse' : 'Verses'}`,
+    ];
+
+    day.assignments.forEach((personAs, i) => {
+      const name = showNames
+        ? (personNames[i]?.trim() || `Person ${i + 1}`)
+        : `Reader ${i + 1}`;
+      const isAbsent = day.absenteeIndices?.includes(i);
+      const allAs = personAs.flatMap(a => (splitMultiChapter ? splitAssignmentByChapter(a) : [a]));
+
+      lines.push('', toUnicodeStyle(name.toUpperCase(), 'bold'));
+
+      if (isAbsent) {
+        lines.push(toUnicodeStyle('Absent', 'italic'));
+      } else if (allAs.length === 0) {
+        lines.push(toUnicodeStyle('No verses assigned', 'italic'));
+      } else {
+        allAs.forEach(as => {
+          const url = getScriptureUrl(as, bibleSource);
+          lines.push(url ? `${as.description} (${url})` : as.description);
+          if (as.verseCount > 0) {
+            lines.push(`${as.verseCount} ${as.verseCount === 1 ? 'VERSE' : 'VERSES'}`);
+          }
+        });
+      }
+    });
+
+    return lines.join('\n');
+  };
+
+  const generateTodayClipboardHTML = (day: ReadingDay) => {
+    const dateStr = day.date
+      .toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      })
+      .toUpperCase();
+
+    const parts: string[] = [
+      `<div><b><i>Today's Reading</i></b></div>`,
+      `<div>${escapeHtml(dateStr)}</div>`,
+      `<div><i>Tap the verses next to your name to open them in the currently set translation.</i></div>`,
+      `<div><b>DAY</b></div>`,
+      `<div>${day.dayNumber}</div>`,
+      `<div><b>TOTAL</b></div>`,
+      `<div>${day.totalVerses} ${day.totalVerses === 1 ? 'Verse' : 'Verses'}</div>`,
+    ];
+
+    day.assignments.forEach((personAs, i) => {
+      const name = showNames
+        ? (personNames[i]?.trim() || `Person ${i + 1}`)
+        : `Reader ${i + 1}`;
+      const isAbsent = day.absenteeIndices?.includes(i);
+      const allAs = personAs.flatMap(a => (splitMultiChapter ? splitAssignmentByChapter(a) : [a]));
+
+      parts.push(`<div><br></div><div><b>${escapeHtml(name.toUpperCase())}</b></div>`);
+
+      if (isAbsent) {
+        parts.push(`<div><i>Absent</i></div>`);
+      } else if (allAs.length === 0) {
+        parts.push(`<div><i>No verses assigned</i></div>`);
+      } else {
+        allAs.forEach(as => {
+          const url = getScriptureUrl(as, bibleSource);
+          if (url) {
+            parts.push(
+              `<div>${escapeHtml(as.description)} (<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>)</div>`
+            );
+          } else {
+            parts.push(`<div>${escapeHtml(as.description)}</div>`);
+          }
+          if (as.verseCount > 0) {
+            parts.push(`<div>${as.verseCount} ${as.verseCount === 1 ? 'VERSE' : 'VERSES'}</div>`);
+          }
+        });
+      }
+    });
+
+    return parts.join('');
   };
 
   const handleShareToday = async (day: ReadingDay) => {
-    const html = generateTodayHTML(day);
-    const fileName = `Reading_Today_${day.date.toISOString().split('T')[0]}.html`;
-    const file = new File([html], fileName, { type: 'text/html' });
+    const text = generateTodayText(day);
 
-    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    if (navigator.share) {
       try {
         await navigator.share({
-          files: [file],
-          title: `Reading for Today: ${day.date.toLocaleDateString()}`,
-          text: 'Here is our reading for today!'
+          text,
         });
+        return;
       } catch (error) {
-        if ((error as any).name !== 'AbortError') {
-          console.error('Error sharing:', error);
-          alert('Sharing failed. You can still download the HTML file and send it manually.');
+        if ((error as any).name === 'AbortError') {
+          return;
         }
+        console.error('Error sharing text, falling back to clipboard:', error);
       }
-    } else {
-      // Fallback: download
-      const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      link.setAttribute('href', url);
-      link.setAttribute('download', fileName);
-      link.click();
     }
-  };
 
-  const generateTodayHTML = (day: ReadingDay) => {
-    const title = `Reading for Today: ${day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}`;
-    
-    return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title}</title>
-    <style>
-        :root { --ink: #141414; --paper: #ffffff; --bg: #f4f4f4; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.5; color: var(--ink); background: var(--bg); padding: 1rem; margin: 0; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; }
-        
-        .card { width: 100%; max-width: 500px; background: var(--paper); border: 2px solid var(--ink); box-shadow: 8px 8px 0px 0px var(--ink); overflow: hidden; margin-top: 2rem; }
-        
-        header { background: var(--ink); color: var(--paper); padding: 1.5rem; }
-        h1 { margin: 0; font-style: italic; font-family: serif; font-size: 1.5rem; line-height: 1.2; }
-        .meta { font-family: monospace; font-size: 0.65rem; text-transform: uppercase; margin-top: 0.5rem; opacity: 0.7; letter-spacing: 0.1em; }
-        
-        .content { padding: 1.5rem; }
-        
-        .row { display: flex; border-bottom: 1px solid rgba(20, 20, 20, 0.1); padding: 1rem 0; }
-        .row:last-child { border-bottom: none; }
-        
-        .label { width: 100px; shrink: 0; font-size: 0.65rem; text-transform: uppercase; font-family: monospace; opacity: 0.5; font-weight: bold; }
-        .value { flex-grow: 1; font-size: 0.9rem; }
-        
-        .assignment-desc { font-weight: 600; text-decoration: none; color: var(--ink); display: block; margin-bottom: 0.25rem; }
-        .assignment-desc:hover { text-decoration: underline; }
-        .assignment-meta { font-size: 0.65rem; font-family: monospace; opacity: 0.5; text-transform: uppercase; }
-        
-        footer { padding: 1.5rem; text-align: center; font-size: 0.6rem; font-family: monospace; opacity: 0.4; text-transform: uppercase; letter-spacing: 0.1em; border-top: 1px solid rgba(20, 20, 20, 0.05); }
-    </style>
-</head>
-<body>
-    <div class="card">
-        <header>
-            <h1>Today's Reading</h1>
-            <div class="meta">${day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div>
-        </header>
-        <div class="content">
-            <p style="font-size: 0.75rem; font-style: italic; opacity: 0.7; margin-bottom: 1.5rem; text-align: center;">
-                Tap the verses next to your name to open them. They will open with a line in the left margin marking them.
-            </p>
-            <div class="row">
-                <div class="label">Day</div>
-                <div class="value">${day.dayNumber}</div>
-            </div>
-            <div class="row">
-                <div class="label">Total</div>
-                <div class="value">${day.totalVerses} Verses</div>
-            </div>
-            ${day.assignments.map((assignment, i) => {
-                const name = showNames ? personNames[i] : `Reader ${i + 1}`;
-                const isAbsent = day.absenteeIndices?.includes(i);
-                const displayAssignments = splitMultiChapter ? splitAssignmentByChapter(assignment) : [assignment];
-                return `
-                <div class="row" ${isAbsent ? 'style="background: rgba(20,20,20,0.05); opacity: 0.6;"' : ''}>
-                    <div class="label">${name}</div>
-                    <div class="value">
-                        ${isAbsent ? '<span class="assignment-desc" style="opacity: 0.5; font-style: italic;">Absent</span>' : displayAssignments.map(as => `
-                            <div style="margin-bottom: 0.75rem;">
-                                ${getScriptureUrl(as) ? `<a href="${getScriptureUrl(as)}" target="lds-scriptures" class="assignment-desc">${as.description}</a>` : `<span class="assignment-desc">${as.description}</span>`}
-                                ${as.verseCount > 0 ? `<span class="assignment-meta">${as.verseCount} verses</span>` : ''}
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-                `;
-            }).join('')}
-        </div>
-        <footer>
-            Generated by Old Testament Reading Plan Generator
-        </footer>
-    </div>
-</body>
-</html>
-    `;
+    const richHtml = generateTodayClipboardHTML(day);
+    try {
+      if (navigator.clipboard && typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+        const item = new ClipboardItem({
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+          'text/html': new Blob([richHtml], { type: 'text/html' }),
+        });
+        await navigator.clipboard.write([item]);
+        setSaveStatus("Today's reading copied to clipboard!");
+        setTimeout(() => setSaveStatus(null), 3500);
+        return;
+      }
+    } catch (clipErr) {
+      console.warn('Rich clipboard write failed, falling back to plain text:', clipErr);
+    }
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        setSaveStatus("Today's reading copied to clipboard!");
+        setTimeout(() => setSaveStatus(null), 3500);
+        return;
+      }
+    } catch (textErr) {
+      console.warn('Clipboard writeText failed, using legacy fallback:', textErr);
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+      document.execCommand('copy');
+      setSaveStatus("Today's reading copied to clipboard!");
+    } catch {
+      setSaveStatus('Unable to copy automatically');
+    } finally {
+      document.body.removeChild(textarea);
+      setTimeout(() => setSaveStatus(null), 3500);
+    }
   };
 
   const generateHTML = () => {
     if (!plan) return '';
 
     const filteredPlan = plan.filter((_, idx) => {
-      if (planType !== 'comeFollowMe2026' || selectedWeekId === -1) return true;
+      if (!isCfm || selectedWeekId === -1) return true;
       const weekIdx = Math.floor(idx / 7);
       return weekIdx === (selectedWeekId - 1);
     });
 
-    const title = planType === 'comeFollowMe2026' 
-      ? `Reading Plan: ${COME_FOLLOW_ME_2026_SCHEDULE.find(w => w.id === selectedWeekId)?.title || 'Full Year'}`
-      : 'Custom Reading Plan';
+    const title = isCfm 
+      ? `Reading Plan: ${currentCfmSchedule.find(w => w.id === selectedWeekId)?.title || (planType === 'comeFollowMe2027' ? 'Come Follow Me 2027 (New Testament)' : 'Come Follow Me 2026 (Old Testament)')}`
+      : `Custom Reading Plan (${customTestament === 'nt' ? 'New Testament' : 'Old Testament'})`;
 
     return `
 <!DOCTYPE html>
@@ -653,21 +800,21 @@ export default function App() {
                                     <div style="opacity: 0.6;">${day.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
                                 </td>
                                 <td class="verses-total">
-                                    ${getDayScriptureUrl(day) ? `<a href="${getDayScriptureUrl(day)}" target="lds-scriptures" style="color: inherit;">${day.totalVerses}</a>` : day.totalVerses}
+                                    ${getDayScriptureUrl(day, bibleSource) ? `<a href="${getDayScriptureUrl(day, bibleSource)}" target="bible-scriptures" style="color: inherit;">${day.totalVerses}</a>` : day.totalVerses}
                                 </td>
                       `;
 
-                      day.assignments.forEach((assignment, pIdx) => {
+                      day.assignments.forEach((personAs, pIdx) => {
                         const isAbsent = day.absenteeIndices?.includes(pIdx);
-                        const displayAssignments = splitMultiChapter ? splitAssignmentByChapter(assignment) : [assignment];
+                        const allAs = personAs.flatMap(a => splitMultiChapter ? splitAssignmentByChapter(a) : [a]);
                         dayHtml += `<td ${isAbsent ? 'style="background: rgba(20,20,20,0.05);"' : ''}>`;
                         if (isAbsent) {
                           dayHtml += `<span class="assignment-desc" style="opacity: 0.3; font-style: italic;">Absent</span>`;
                         } else {
-                          displayAssignments.forEach(as => {
+                          allAs.forEach(as => {
                             dayHtml += `
                               <div class="assignment">
-                                  ${getScriptureUrl(as) ? `<a href="${getScriptureUrl(as)}" target="lds-scriptures" class="assignment-desc">${as.description}</a>` : `<span class="assignment-desc">${as.description}</span>`}
+                                  ${getScriptureUrl(as, bibleSource) ? `<a href="${getScriptureUrl(as, bibleSource)}" target="bible-scriptures" class="assignment-desc">${as.description}</a>` : `<span class="assignment-desc">${as.description}</span>`}
                                   ${as.verseCount > 0 ? `<span class="assignment-meta">${as.verseCount} verses</span>` : ''}
                               </div>
                             `;
@@ -691,7 +838,7 @@ export default function App() {
             </table>
         </div>
         <footer>
-            Scripture Data Based on Standard Old Testament Canon
+            Scripture Data Based on Standard Biblical Canon
         </footer>
     </div>
 </body>
@@ -700,14 +847,14 @@ export default function App() {
   };
 
   const handlePrint = () => {
-    console.log('Attempting to print...');
     // Ensure the window is focused before printing
     window.focus();
     try {
       window.print();
     } catch (e) {
       console.error('Print failed:', e);
-      alert('Printing might be blocked in this preview. Please try opening the app in a new tab using the button in the top right of the editor.');
+      setSaveStatus('Print preview blocked in iframe. Please open in new tab.');
+      setTimeout(() => setSaveStatus(null), 4000);
     }
   };
 
@@ -721,9 +868,9 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-[var(--paper)] border-2 border-[var(--border)] max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-[12px_12px_0px_0px_var(--border)] transition-colors duration-300"
+              className="bg-[var(--paper)] border-2 border-[var(--border)] w-full max-w-2xl max-h-[85vh] overflow-y-auto shadow-[12px_12px_0px_0px_var(--border)]"
             >
-              <div className="sticky top-0 bg-[var(--paper)] border-b border-[var(--border)] p-6 flex justify-between items-center z-10 transition-colors duration-300">
+              <div className="p-8 border-b border-[var(--border)] flex justify-between items-center bg-[var(--paper)] sticky top-0 z-10">
                 <div className="flex items-center gap-3">
                   <HelpCircle className="text-[var(--ink)]" size={24} />
                   <h2 className="text-2xl font-serif italic tracking-tight">User Guide</h2>
@@ -742,19 +889,25 @@ export default function App() {
                     01. Plan Type
                   </h3>
                   <p className="text-sm leading-relaxed mb-4">
-                    Choose how you want to structure your reading.
+                    Choose how you want to structure your reading across the Old Testament or New Testament.
                   </p>
                   <ul className="space-y-3">
                     <li className="flex gap-3">
                       <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
                       <div className="text-xs">
-                        <strong className="uppercase font-mono">Custom Range:</strong> Define exactly which books and chapters you want to read.
+                        <strong className="uppercase font-mono">Custom Range:</strong> Choose between Old Testament or New Testament, then define exactly which books and chapters you want to read.
                       </div>
                     </li>
                     <li className="flex gap-3">
                       <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
                       <div className="text-xs">
-                        <strong className="uppercase font-mono">Come Follow Me 2026:</strong> Use the official schedule for the year. You can generate the full year or filter by a specific week.
+                        <strong className="uppercase font-mono">Come Follow Me 2026:</strong> Use the official schedule for Old Testament study (including Moses and Abraham). You can view the full year or filter by a specific week.
+                      </div>
+                    </li>
+                    <li className="flex gap-3">
+                      <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
+                      <div className="text-xs">
+                        <strong className="uppercase font-mono">Come Follow Me 2027:</strong> Use the official curriculum schedule for New Testament study (Matthew through Revelation). You can view the full year or filter by a specific week.
                       </div>
                     </li>
                   </ul>
@@ -765,9 +918,15 @@ export default function App() {
                     02. Range & Duration
                   </h3>
                   <p className="text-sm leading-relaxed mb-4">
-                    For custom plans, specify your starting point and how long you want to study.
+                    For custom plans, select your testament (Old Testament or New Testament), specify your starting and ending points, and how long you want to study.
                   </p>
                   <ul className="space-y-3">
+                    <li className="flex gap-3">
+                      <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
+                      <div className="text-xs">
+                        <strong className="uppercase font-mono">Testament:</strong> Toggle between Old Testament and New Testament.
+                      </div>
+                    </li>
                     <li className="flex gap-3">
                       <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
                       <div className="text-xs">
@@ -818,6 +977,12 @@ export default function App() {
                     <li className="flex gap-3">
                       <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
                       <div className="text-xs">
+                        <strong className="uppercase font-mono">Bible Translation:</strong> Choose between <strong className="uppercase font-mono">Church of Jesus Christ (KJV)</strong>, <strong className="uppercase font-mono">NIV Bible (BibleHub)</strong>, <strong className="uppercase font-mono">NRSV (Bible Society)</strong>, and <strong className="uppercase font-mono">ESV (Bible.com)</strong> to control where scripture links direct you in the app and HTML exports.
+                      </div>
+                    </li>
+                    <li className="flex gap-3">
+                      <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
+                      <div className="text-xs">
                         <strong className="uppercase font-mono">Handling Absences:</strong> Hover over any reader's assignment in the table and click the <strong className="uppercase font-mono">Absent</strong> button. The verses for that day will be automatically redistributed among the remaining readers.
                       </div>
                     </li>
@@ -826,16 +991,22 @@ export default function App() {
 
                 <section>
                   <h3 className="text-[10px] uppercase font-mono font-bold tracking-[0.2em] mb-4 text-[var(--ink)]/50 border-b border-[var(--border)] pb-1">
-                    04. Generate & Export
+                    04. Auto-Generation & Export
                   </h3>
                   <p className="text-sm leading-relaxed mb-4">
-                    Once configured, click <strong className="font-serif italic">Generate Plan</strong>.
+                    Your reading plan automatically generates and updates in real time whenever you change any setting, range, or reader assignment—no need to click a generate button.
                   </p>
                   <ul className="space-y-3">
                     <li className="flex gap-3">
                       <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
                       <div className="text-xs">
-                        <strong className="uppercase font-mono">Share Today:</strong> Look for the share icon next to the "TODAY" badge in the table. This generates a simplified, mobile-friendly view of just today's assignments to send to your group.
+                        <strong className="uppercase font-mono">Expand/Collapse Sidebar:</strong> Toggle the sidebar anytime using the header button or collapse arrow to give your reading plan table maximum screen real estate.
+                      </div>
+                    </li>
+                    <li className="flex gap-3">
+                      <div className="w-1.5 h-1.5 bg-[var(--ink)] rounded-full mt-1.5 shrink-0" />
+                      <div className="text-xs">
+                        <strong className="uppercase font-mono">Share Today:</strong> Look for the share icon next to the "TODAY" badge in the table. This shares today's assignments and scripture links directly as message text (or copies them to your clipboard) to send to your group.
                       </div>
                     </li>
                     <li className="flex gap-3">
@@ -869,15 +1040,26 @@ export default function App() {
 
       {/* Print Only Title */}
       <div className="hidden print:block p-8 border-b-2 border-black mb-8">
-        <h1 className="text-3xl font-serif italic">Old Testament Reading Plan</h1>
+        <h1 className="text-3xl font-serif italic">Scripture Reading Plan</h1>
         <p className="text-xs font-mono uppercase tracking-widest mt-2">Generated on {new Date().toLocaleDateString()}</p>
       </div>
 
       {/* Header */}
-      <header className="no-print border-b border-[var(--border)] p-6 flex justify-between items-center bg-[var(--paper)]/50 backdrop-blur-sm sticky top-0 z-10 transition-colors duration-300">
-        <div>
-          <h1 className="text-2xl font-serif italic tracking-tight">Old Testament Reading Plan Generator</h1>
-          <p className="text-[11px] uppercase tracking-widest opacity-50 font-mono mt-1">Plan out who reads / v2.0</p>
+      <header className="no-print border-b border-[var(--border)] p-4 md:p-6 flex flex-wrap justify-between items-center gap-4 bg-[var(--paper)]/50 backdrop-blur-sm sticky top-0 z-10 transition-colors duration-300">
+        <div className="flex items-center gap-3">
+          <button 
+            onClick={toggleSidebar}
+            className="flex items-center gap-2 px-3 py-2 border border-[var(--border)] hover:bg-[var(--ink)] hover:text-[var(--bg)] transition-colors text-xs font-mono uppercase bg-[var(--paper)] shrink-0 shadow-[2px_2px_0px_0px_var(--border)] active:translate-y-0.5"
+            title={isSidebarOpen ? "Collapse sidebar (Maximize plan view)" : "Expand sidebar (Configure plan)"}
+            aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+          >
+            {isSidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            <span className="hidden sm:inline font-semibold">{isSidebarOpen ? 'Hide Sidebar' : 'Show Sidebar'}</span>
+          </button>
+          <div>
+            <h1 className="text-xl md:text-2xl font-serif italic tracking-tight">Scripture Reading Plan Generator</h1>
+            <p className="text-[11px] uppercase tracking-widest opacity-50 font-mono mt-0.5">Old & New Testament Plan Creator / v2.5</p>
+          </div>
         </div>
         <div className="flex gap-4 items-center">
           <AnimatePresence>
@@ -1000,10 +1182,27 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-[350px_1fr] gap-8">
+      <main className={`max-w-[1700px] w-full mx-auto p-4 md:p-6 transition-all duration-300 ${
+        isSidebarOpen ? 'grid grid-cols-1 lg:grid-cols-[350px_1fr] gap-8' : 'flex flex-col gap-6'
+      }`}>
         {/* Sidebar Configuration */}
-        <aside className="no-print space-y-8">
-          <section className="bg-[var(--paper)] p-6 border border-[var(--border)] shadow-[4px_4px_0px_0px_var(--border)] transition-colors duration-300">
+        {isSidebarOpen && (
+          <aside className="no-print space-y-6">
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal size={15} className="opacity-70" />
+                <span className="font-serif italic text-xs uppercase tracking-wider font-semibold">Settings & Controls</span>
+              </div>
+              <button 
+                onClick={toggleSidebar}
+                className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] uppercase font-mono border border-[var(--border)] hover:bg-[var(--ink)] hover:text-[var(--bg)] transition-colors shadow-[1px_1px_0px_0px_var(--border)]"
+                title="Collapse sidebar to maximize reading plan width"
+              >
+                <ChevronLeft size={12} />
+                <span>Collapse</span>
+              </button>
+            </div>
+            <section className="bg-[var(--paper)] p-6 border border-[var(--border)] shadow-[4px_4px_0px_0px_var(--border)] transition-colors duration-300">
             <div className="flex items-center gap-2 mb-6 border-b border-[var(--border)] pb-2">
               <ClipboardList size={16} />
               <h2 className="font-serif italic text-sm uppercase tracking-wider">Plan Type</h2>
@@ -1020,21 +1219,30 @@ export default function App() {
                 onClick={() => setPlanType('comeFollowMe2026')}
                 className={`w-full p-3 text-[10px] uppercase font-mono border border-[var(--border)] transition-colors text-left flex justify-between items-center ${planType === 'comeFollowMe2026' ? 'bg-[var(--ink)] text-[var(--bg)]' : 'hover:bg-[var(--ink)]/5'}`}
               >
-                <span>Come Follow Me 2026 Schedule</span>
+                <span>Come Follow Me 2026 (Old Testament)</span>
                 {planType === 'comeFollowMe2026' && <div className="w-1.5 h-1.5 bg-[var(--bg)] rounded-full" />}
+              </button>
+              <button 
+                onClick={() => setPlanType('comeFollowMe2027')}
+                className={`w-full p-3 text-[10px] uppercase font-mono border border-[var(--border)] transition-colors text-left flex justify-between items-center ${planType === 'comeFollowMe2027' ? 'bg-[var(--ink)] text-[var(--bg)]' : 'hover:bg-[var(--ink)]/5'}`}
+              >
+                <span>Come Follow Me 2027 (New Testament)</span>
+                {planType === 'comeFollowMe2027' && <div className="w-1.5 h-1.5 bg-[var(--bg)] rounded-full" />}
               </button>
             </div>
             
-            {planType === 'comeFollowMe2026' && (
+            {isCfm && (
               <div className="mt-4 pt-4 border-t border-[var(--border)]/10">
-                <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">Filter by Week</label>
+                <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">
+                  Filter by Week ({planType === 'comeFollowMe2027' ? '2027 NT' : '2026 OT'})
+                </label>
                 <select 
                   value={selectedWeekId}
                   onChange={(e) => setSelectedWeekId(Number(e.target.value))}
                   className="w-full p-2 border border-[var(--border)] text-xs bg-transparent focus:outline-none mb-2"
                 >
                   <option value="-1" className="bg-[var(--paper)] text-[var(--ink)]">All Weeks (Full Year)</option>
-                  {COME_FOLLOW_ME_2026_SCHEDULE.map((week) => (
+                  {currentCfmSchedule.map((week) => (
                     <option key={week.id} value={week.id} className="bg-[var(--paper)] text-[var(--ink)]">
                       Week {week.id}: {week.dateRange}
                     </option>
@@ -1060,7 +1268,7 @@ export default function App() {
                   </button>
                   <button 
                     onClick={handleNextWeek}
-                    disabled={selectedWeekId === COME_FOLLOW_ME_2026_SCHEDULE.length}
+                    disabled={selectedWeekId === currentCfmSchedule.length}
                     className="flex items-center justify-center gap-1 p-2 border border-[var(--border)] text-[9px] uppercase font-mono hover:bg-[var(--ink)] hover:text-[var(--bg)] transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-inherit"
                     title="Next Week"
                   >
@@ -1081,6 +1289,31 @@ export default function App() {
                 </div>
                 
                 <div className="space-y-4">
+                  {/* Testament Selector */}
+                  <div>
+                    <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">Testament</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleTestamentChange('ot')}
+                        className={`p-2.5 text-xs font-mono uppercase border border-[var(--border)] transition-colors text-center ${
+                          customTestament === 'ot' ? 'bg-[var(--ink)] text-[var(--bg)] font-bold' : 'hover:bg-[var(--ink)]/5'
+                        }`}
+                      >
+                        Old Testament
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTestamentChange('nt')}
+                        className={`p-2.5 text-xs font-mono uppercase border border-[var(--border)] transition-colors text-center ${
+                          customTestament === 'nt' ? 'bg-[var(--ink)] text-[var(--bg)] font-bold' : 'hover:bg-[var(--ink)]/5'
+                        }`}
+                      >
+                        New Testament
+                      </button>
+                    </div>
+                  </div>
+
                   <div>
                     <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">Start Chapter</label>
                     <div className="grid grid-cols-2 gap-2">
@@ -1092,7 +1325,7 @@ export default function App() {
                         }}
                         className="w-full p-2 border border-[var(--border)] text-xs bg-transparent focus:outline-none"
                       >
-                        {OLD_TESTAMENT.map((book, i) => (
+                        {currentBookList.map((book, i) => (
                           <option key={book.name} value={i} className="bg-[var(--paper)] text-[var(--ink)]">{book.name}</option>
                         ))}
                       </select>
@@ -1119,7 +1352,7 @@ export default function App() {
                         }}
                         className="w-full p-2 border border-[var(--border)] text-xs bg-transparent focus:outline-none"
                       >
-                        {OLD_TESTAMENT.map((book, i) => (
+                        {currentBookList.map((book, i) => (
                           <option key={book.name} value={i} className="bg-[var(--paper)] text-[var(--ink)]">{book.name}</option>
                         ))}
                       </select>
@@ -1143,34 +1376,35 @@ export default function App() {
                   <h2 className="font-serif italic text-sm uppercase tracking-wider">Duration</h2>
                 </div>
 
-                <div className="flex gap-2 mb-4">
-                  <button 
-                    onClick={() => setDurationMode('days')}
-                    className={`flex-1 p-2 text-[10px] uppercase font-mono border border-[var(--border)] transition-colors ${durationMode === 'days' ? 'bg-[var(--ink)] text-[var(--bg)]' : 'hover:bg-[var(--ink)]/5'}`}
-                  >
-                    Fixed Days
-                  </button>
-                  <button 
-                    onClick={() => setDurationMode('dates')}
-                    className={`flex-1 p-2 text-[10px] uppercase font-mono border border-[var(--border)] transition-colors ${durationMode === 'dates' ? 'bg-[var(--ink)] text-[var(--bg)]' : 'hover:bg-[var(--ink)]/5'}`}
-                  >
-                    Date Range
-                  </button>
-                </div>
-
                 <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button 
+                      onClick={() => setDurationMode('days')}
+                      className={`p-2 text-[10px] uppercase font-mono border border-[var(--border)] transition-colors ${durationMode === 'days' ? 'bg-[var(--ink)] text-[var(--bg)]' : 'hover:bg-[var(--ink)]/5'}`}
+                    >
+                      Fixed Days
+                    </button>
+                    <button 
+                      onClick={() => setDurationMode('dates')}
+                      className={`p-2 text-[10px] uppercase font-mono border border-[var(--border)] transition-colors ${durationMode === 'dates' ? 'bg-[var(--ink)] text-[var(--bg)]' : 'hover:bg-[var(--ink)]/5'}`}
+                    >
+                      Date Range
+                    </button>
+                  </div>
+
                   {durationMode === 'days' ? (
                     <div>
-                      <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">Total Days</label>
+                      <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">Number of Days</label>
                       <input 
                         type="number" 
+                        min="1" 
                         value={numDays} 
-                        onChange={(e) => setNumDays(Number(e.target.value))}
+                        onChange={(e) => setNumDays(Math.max(1, parseInt(e.target.value) || 1))}
                         className="w-full p-2 border border-[var(--border)] text-xs bg-transparent focus:outline-none"
                       />
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-4">
+                    <div className="space-y-2">
                       <div>
                         <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">Start Date</label>
                         <input 
@@ -1205,23 +1439,17 @@ export default function App() {
             <div className="space-y-4">
               <div>
                 <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">Number of People</label>
-                <div className="flex items-center border border-[var(--border)] overflow-hidden">
+                <div className="flex items-center gap-2">
                   <button 
                     onClick={() => handleNumPeopleChange(numPeople - 1)}
-                    disabled={numPeople <= 1}
-                    className="p-2 hover:bg-[var(--ink)] hover:text-[var(--bg)] transition-colors border-r border-[var(--border)] disabled:opacity-20 disabled:hover:bg-transparent disabled:hover:text-inherit"
-                    title="Decrease number of people"
+                    className="p-2 border border-[var(--border)] hover:bg-[var(--ink)] hover:text-[var(--bg)] transition-colors"
                   >
                     <Minus size={14} />
                   </button>
-                  <div className="flex-1 text-center font-mono text-xs font-bold">
-                    {numPeople}
-                  </div>
+                  <span className="flex-1 text-center font-mono text-sm">{numPeople}</span>
                   <button 
                     onClick={() => handleNumPeopleChange(numPeople + 1)}
-                    disabled={numPeople >= 10}
-                    className="p-2 hover:bg-[var(--ink)] hover:text-[var(--bg)] transition-colors border-l border-[var(--border)] disabled:opacity-20 disabled:hover:bg-transparent disabled:hover:text-inherit"
-                    title="Increase number of people"
+                    className="p-2 border border-[var(--border)] hover:bg-[var(--ink)] hover:text-[var(--bg)] transition-colors"
                   >
                     <Plus size={14} />
                   </button>
@@ -1236,7 +1464,7 @@ export default function App() {
                   onChange={(e) => setShowNames(e.target.checked)}
                   className="accent-[var(--ink)]"
                 />
-                <label htmlFor="showNames" className="text-[10px] uppercase font-mono opacity-70">Show Custom Names</label>
+                <label htmlFor="showNames" className="text-[10px] uppercase font-mono opacity-70">Customize Names & Caps</label>
               </div>
 
               <div className="flex items-center gap-2">
@@ -1289,20 +1517,118 @@ export default function App() {
             </div>
           </section>
 
-          <button 
-            onClick={handleGenerate}
-            className="no-print w-full py-4 bg-[var(--ink)] text-[var(--bg)] font-serif italic text-lg hover:opacity-90 transition-all active:scale-[0.98] shadow-[4px_4px_0px_0px_rgba(0,0,0,0.3)]"
-          >
-            Generate Plan
-          </button>
+          <section className="bg-[var(--paper)] p-6 border border-[var(--border)] shadow-[4px_4px_0px_0px_var(--border)] transition-colors duration-300">
+            <div className="flex items-center gap-2 mb-4 border-b border-[var(--border)] pb-2">
+              <BookOpen size={16} />
+              <h2 className="font-serif italic text-sm uppercase tracking-wider">Bible Translation</h2>
+            </div>
+
+            <div className="space-y-3">
+              <label className="text-[10px] uppercase font-mono opacity-50 block mb-1">Scripture Links Destination</label>
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBibleSource('church')}
+                  className={`p-3 text-left border border-[var(--border)] transition-all flex items-center justify-between ${
+                    bibleSource === 'church' ? 'bg-[var(--ink)] text-[var(--bg)] font-bold' : 'hover:bg-[var(--ink)]/5'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-mono">Church of Jesus Christ (KJV)</div>
+                    <div className={`text-[10px] mt-0.5 ${bibleSource === 'church' ? 'opacity-80' : 'opacity-50'}`}>
+                      churchofjesuschrist.org/study/scriptures
+                    </div>
+                  </div>
+                  {bibleSource === 'church' && <div className="w-2 h-2 rounded-full bg-[var(--bg)] shrink-0" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setBibleSource('niv')}
+                  className={`p-3 text-left border border-[var(--border)] transition-all flex items-center justify-between ${
+                    bibleSource === 'niv' ? 'bg-[var(--ink)] text-[var(--bg)] font-bold' : 'hover:bg-[var(--ink)]/5'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-mono">NIV Bible (BibleHub)</div>
+                    <div className={`text-[10px] mt-0.5 ${bibleSource === 'niv' ? 'opacity-80' : 'opacity-50'}`}>
+                      biblehub.com/niv
+                    </div>
+                  </div>
+                  {bibleSource === 'niv' && <div className="w-2 h-2 rounded-full bg-[var(--bg)] shrink-0" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setBibleSource('nrsv')}
+                  className={`p-3 text-left border border-[var(--border)] transition-all flex items-center justify-between ${
+                    bibleSource === 'nrsv' ? 'bg-[var(--ink)] text-[var(--bg)] font-bold' : 'hover:bg-[var(--ink)]/5'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-mono">NRSV (Bible Society)</div>
+                    <div className={`text-[10px] mt-0.5 ${bibleSource === 'nrsv' ? 'opacity-80' : 'opacity-50'}`}>
+                      biblesociety.org.uk/explore-the-bible/read/eng/NRSV
+                    </div>
+                  </div>
+                  {bibleSource === 'nrsv' && <div className="w-2 h-2 rounded-full bg-[var(--bg)] shrink-0" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setBibleSource('esv')}
+                  className={`p-3 text-left border border-[var(--border)] transition-all flex items-center justify-between ${
+                    bibleSource === 'esv' ? 'bg-[var(--ink)] text-[var(--bg)] font-bold' : 'hover:bg-[var(--ink)]/5'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-mono">ESV (Bible.com)</div>
+                    <div className={`text-[10px] mt-0.5 ${bibleSource === 'esv' ? 'opacity-80' : 'opacity-50'}`}>
+                      bible.com/bible/59
+                    </div>
+                  </div>
+                  {bibleSource === 'esv' && <div className="w-2 h-2 rounded-full bg-[var(--bg)] shrink-0" />}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div className="no-print p-3 border border-[var(--border)] bg-[var(--paper)] text-[10px] font-mono uppercase tracking-wider flex items-center justify-between opacity-80">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              Live Plan Auto-Updated
+            </span>
+            <span className="opacity-50">Instant Sync</span>
+          </div>
         </aside>
+        )}
 
         {/* Main Content Area */}
-        <section className="min-h-[600px]">
+        <section className="min-h-[600px] min-w-0 flex-1">
+          {!isSidebarOpen && (
+            <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 bg-[var(--paper)] border border-[var(--border)] px-4 py-3 shadow-[4px_4px_0px_0px_var(--border)]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-xs font-mono uppercase tracking-wider font-semibold">
+                  Wide Plan View Active
+                </span>
+                <span className="text-[11px] font-mono opacity-50 hidden md:inline">
+                  (Left column collapsed for maximum table space)
+                </span>
+              </div>
+              <button
+                onClick={toggleSidebar}
+                className="flex items-center gap-2 px-3 py-1.5 bg-[var(--ink)] text-[var(--bg)] hover:opacity-90 transition-opacity text-xs font-mono uppercase shadow-[2px_2px_0px_0px_var(--border)]"
+              >
+                <PanelLeftOpen size={14} />
+                <span>Show Settings</span>
+              </button>
+            </div>
+          )}
           {!plan ? (
             <div className="h-full flex flex-col items-center justify-center border-2 border-dashed border-[var(--border)]/20 rounded-lg p-12 text-center">
               <LayoutGrid size={48} className="opacity-10 mb-4" />
-              <p className="font-serif italic text-xl opacity-40">Configure your parameters and click generate to see your reading plan.</p>
+              <p className="font-serif italic text-xl opacity-40">Select your parameters to view your reading plan.</p>
             </div>
           ) : (
             <motion.div 
@@ -1327,7 +1653,7 @@ export default function App() {
                   <tbody>
                     {(() => {
                       const filteredPlan = plan.filter((_, idx) => {
-                        if (planType !== 'comeFollowMe2026' || selectedWeekId === -1) return true;
+                        if (!isCfm || selectedWeekId === -1) return true;
                         const weekIdx = Math.floor(idx / 7);
                         return weekIdx === (selectedWeekId - 1);
                       });
@@ -1382,13 +1708,13 @@ export default function App() {
                                   <span className="opacity-50">{day.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                                 </div>
                               </td>
-                            <td className="p-4 font-mono text-xs border-r border-[var(--border)] text-center">
-                              {getDayScriptureUrl(day) ? (
+                             <td className="p-4 font-mono text-xs border-r border-[var(--border)] text-center">
+                              {getDayScriptureUrl(day, bibleSource) ? (
                                 <a 
-                                  href={getDayScriptureUrl(day)} 
-                                  target="lds-scriptures" 
+                                  href={getDayScriptureUrl(day, bibleSource)} 
+                                  target="bible-scriptures" 
                                   rel="noopener noreferrer"
-                                  className="hover:underline text-[var(--ink)]"
+                                  className="hover:underline text-[var(--ink)] font-semibold"
                                 >
                                   {day.totalVerses}
                                 </a>
@@ -1396,8 +1722,8 @@ export default function App() {
                                 day.totalVerses
                               )}
                             </td>
-                            {day.assignments.map((assignment, pIdx) => {
-                              const displayAssignments = splitMultiChapter ? splitAssignmentByChapter(assignment) : [assignment];
+                            {day.assignments.map((personAs, pIdx) => {
+                              const allAs = personAs.flatMap(a => splitMultiChapter ? splitAssignmentByChapter(a) : [a]);
                               const isAbsent = day.absenteeIndices?.includes(pIdx);
                               
                               return (
@@ -1408,12 +1734,12 @@ export default function App() {
                                         {isAbsent ? (
                                           <span className="text-[10px] font-mono uppercase font-bold opacity-30 italic">Absent</span>
                                         ) : (
-                                          displayAssignments.map((as, asIdx) => (
+                                          allAs.map((as, asIdx) => (
                                             <div key={asIdx} className="flex flex-col gap-1">
-                                              {getScriptureUrl(as) ? (
+                                              {getScriptureUrl(as, bibleSource) ? (
                                                 <a 
-                                                  href={getScriptureUrl(as)} 
-                                                  target="lds-scriptures" 
+                                                  href={getScriptureUrl(as, bibleSource)} 
+                                                  target="bible-scriptures" 
                                                   rel="noopener noreferrer"
                                                   className="text-[11px] font-medium leading-tight hover:underline text-[var(--ink)]"
                                                 >
@@ -1422,7 +1748,7 @@ export default function App() {
                                               ) : (
                                                 <span className="text-[11px] font-medium leading-tight">{as.description}</span>
                                               )}
-                                              {splitMultiChapter && as.verseCount > 0 && (
+                                              {as.verseCount > 0 && (
                                                 <span className="text-[9px] font-mono opacity-40 uppercase tracking-tighter">
                                                   {as.verseCount} verses
                                                 </span>
@@ -1439,11 +1765,6 @@ export default function App() {
                                         {isAbsent ? 'Present' : 'Absent'}
                                       </button>
                                     </div>
-                                    {!isAbsent && !splitMultiChapter && assignment.verseCount > 0 && (
-                                      <span className="text-[9px] font-mono opacity-40 uppercase tracking-tighter">
-                                        {assignment.verseCount} verses
-                                      </span>
-                                    )}
                                   </div>
                                 </td>
                               );
@@ -1474,7 +1795,7 @@ export default function App() {
                 <div>
                   Total Verses: {(() => {
                     const filteredPlan = plan.filter((_, idx) => {
-                      if (planType !== 'comeFollowMe2026' || selectedWeekId === -1) return true;
+                      if (!isCfm || selectedWeekId === -1) return true;
                       const weekIdx = Math.floor(idx / 7);
                       return weekIdx === (selectedWeekId - 1);
                     });
@@ -1537,7 +1858,7 @@ export default function App() {
               </div>
               
               <p className="mt-4 text-[10px] font-mono opacity-50 uppercase tracking-widest text-center">
-                Distribution of total verses across Old Testament chapters
+                Distribution of total verses across scripture chapters
               </p>
             </motion.div>
           )}
@@ -1574,11 +1895,11 @@ export default function App() {
                 
                 <div className="space-y-4">
                   <p className="text-xs font-mono uppercase tracking-widest opacity-50">
-                    Your feedback helps us improve the Old Testament Reading Plan Generator.
+                    Your feedback helps us improve the Scripture Reading Plan Generator.
                   </p>
                   
                   <a 
-                    href="mailto:wfindlay@gmail.com?subject=Old Testament Reading Plan Feedback"
+                    href="mailto:wfindlay@gmail.com?subject=Scripture Reading Plan Feedback"
                     className="block w-full py-4 bg-[var(--ink)] text-[var(--bg)] font-serif italic text-center text-lg hover:opacity-90 transition-all active:scale-[0.98] shadow-[4px_4px_0px_0px_rgba(0,0,0,0.3)]"
                   >
                     Send Email Feedback
@@ -1601,7 +1922,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className="no-print mt-12 border-t border-[var(--border)] p-8 text-center opacity-30 font-mono text-[10px] uppercase tracking-[0.2em]">
-        Scripture Data Based on Standard Old Testament Canon
+        Scripture Data Based on Standard Biblical Canon
       </footer>
     </div>
   );

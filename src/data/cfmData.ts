@@ -2,6 +2,7 @@ export interface ComeFollowMeRange {
   bookIndex: number;
   startChapter: number; // 0-indexed
   endChapter: number;   // 0-indexed
+  testament?: 'ot' | 'nt';
 }
 
 export interface ComeFollowMeWeek {
@@ -244,3 +245,201 @@ export const COME_FOLLOW_ME_2026_SCHEDULE: ComeFollowMeWeek[] = [
   ]},
   { id: 52, dateRange: "December 21–27", title: "Christmas", ranges: [] }
 ];
+
+export const COME_FOLLOW_ME_2027_SCHEDULE: ComeFollowMeWeek[] = [
+  { id: 1, dateRange: "Dec 28–Jan 3", title: "Matthew 1; Luke 1", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 0, endChapter: 0 },
+    { testament: 'nt', bookIndex: 2, startChapter: 0, endChapter: 0 }
+  ]},
+  { id: 2, dateRange: "Jan 4–10", title: "Matthew 2; Luke 2", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 1, endChapter: 1 },
+    { testament: 'nt', bookIndex: 2, startChapter: 1, endChapter: 1 }
+  ]},
+  { id: 3, dateRange: "Jan 11–17", title: "John 1", ranges: [
+    { testament: 'nt', bookIndex: 3, startChapter: 0, endChapter: 0 }
+  ]},
+  { id: 4, dateRange: "Jan 18–24", title: "Matthew 3; Mark 1; Luke 3", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 2, endChapter: 2 },
+    { testament: 'nt', bookIndex: 1, startChapter: 0, endChapter: 0 },
+    { testament: 'nt', bookIndex: 2, startChapter: 2, endChapter: 2 }
+  ]},
+  { id: 5, dateRange: "Jan 25–31", title: "Matthew 4; Luke 4–5", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 3, endChapter: 3 },
+    { testament: 'nt', bookIndex: 2, startChapter: 3, endChapter: 4 }
+  ]},
+  { id: 6, dateRange: "Feb 1–7", title: "John 2–4", ranges: [
+    { testament: 'nt', bookIndex: 3, startChapter: 1, endChapter: 3 }
+  ]},
+  { id: 7, dateRange: "Feb 8–14", title: "Matthew 5; Luke 6", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 4, endChapter: 4 },
+    { testament: 'nt', bookIndex: 2, startChapter: 5, endChapter: 5 }
+  ]},
+  { id: 8, dateRange: "Feb 15–21", title: "Matthew 6–7", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 5, endChapter: 6 }
+  ]},
+  { id: 9, dateRange: "Feb 22–28", title: "Matthew 8; Mark 2–4; Luke 7", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 7, endChapter: 7 },
+    { testament: 'nt', bookIndex: 1, startChapter: 1, endChapter: 3 },
+    { testament: 'nt', bookIndex: 2, startChapter: 6, endChapter: 6 }
+  ]},
+  { id: 10, dateRange: "March 1–7", title: "Matthew 9–10; Mark 5; Luke 9", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 8, endChapter: 9 },
+    { testament: 'nt', bookIndex: 1, startChapter: 4, endChapter: 4 },
+    { testament: 'nt', bookIndex: 2, startChapter: 8, endChapter: 8 }
+  ]},
+  { id: 11, dateRange: "March 8–14", title: "Matthew 11–12; Luke 11", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 10, endChapter: 11 },
+    { testament: 'nt', bookIndex: 2, startChapter: 10, endChapter: 10 }
+  ]},
+  { id: 12, dateRange: "March 15–21", title: "Matthew 13; Luke 8; 13", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 12, endChapter: 12 },
+    { testament: 'nt', bookIndex: 2, startChapter: 7, endChapter: 7 },
+    { testament: 'nt', bookIndex: 2, startChapter: 12, endChapter: 12 }
+  ]},
+  { id: 13, dateRange: "March 22–28", title: "Easter", ranges: [] },
+  { id: 14, dateRange: "March 29–April 4", title: "Matthew 14; Mark 6; John 5–6", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 13, endChapter: 13 },
+    { testament: 'nt', bookIndex: 1, startChapter: 5, endChapter: 5 },
+    { testament: 'nt', bookIndex: 3, startChapter: 4, endChapter: 5 }
+  ]},
+  { id: 15, dateRange: "April 5–11", title: "Matthew 15–17; Mark 7–9", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 14, endChapter: 16 },
+    { testament: 'nt', bookIndex: 1, startChapter: 6, endChapter: 8 }
+  ]},
+  { id: 16, dateRange: "April 12–18", title: "Matthew 18; Luke 10", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 17, endChapter: 17 },
+    { testament: 'nt', bookIndex: 2, startChapter: 9, endChapter: 9 }
+  ]},
+  { id: 17, dateRange: "April 19–25", title: "John 7–10", ranges: [
+    { testament: 'nt', bookIndex: 3, startChapter: 6, endChapter: 9 }
+  ]},
+  { id: 18, dateRange: "April 26–May 2", title: "Luke 12–17; John 11", ranges: [
+    { testament: 'nt', bookIndex: 2, startChapter: 11, endChapter: 16 },
+    { testament: 'nt', bookIndex: 3, startChapter: 10, endChapter: 10 }
+  ]},
+  { id: 19, dateRange: "May 3–9", title: "Matthew 19–20; Mark 10; Luke 18", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 18, endChapter: 19 },
+    { testament: 'nt', bookIndex: 1, startChapter: 9, endChapter: 9 },
+    { testament: 'nt', bookIndex: 2, startChapter: 17, endChapter: 17 }
+  ]},
+  { id: 20, dateRange: "May 10–16", title: "Matthew 21–23; Mark 11; Luke 19–20; John 12", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 20, endChapter: 22 },
+    { testament: 'nt', bookIndex: 1, startChapter: 10, endChapter: 10 },
+    { testament: 'nt', bookIndex: 2, startChapter: 18, endChapter: 19 },
+    { testament: 'nt', bookIndex: 3, startChapter: 11, endChapter: 11 }
+  ]},
+  { id: 21, dateRange: "May 17–23", title: "Joseph Smith—Matthew 1; Matthew 24–25; Mark 12–13; Luke 21", ranges: [
+    { testament: 'nt', bookIndex: 27, startChapter: 0, endChapter: 0 },
+    { testament: 'nt', bookIndex: 0, startChapter: 23, endChapter: 24 },
+    { testament: 'nt', bookIndex: 1, startChapter: 11, endChapter: 12 },
+    { testament: 'nt', bookIndex: 2, startChapter: 20, endChapter: 20 }
+  ]},
+  { id: 22, dateRange: "May 24–30", title: "Matthew 26; Mark 14; Luke 22; John 13", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 25, endChapter: 25 },
+    { testament: 'nt', bookIndex: 1, startChapter: 13, endChapter: 13 },
+    { testament: 'nt', bookIndex: 2, startChapter: 21, endChapter: 21 },
+    { testament: 'nt', bookIndex: 3, startChapter: 12, endChapter: 12 }
+  ]},
+  { id: 23, dateRange: "May 31–June 6", title: "John 14–17", ranges: [
+    { testament: 'nt', bookIndex: 3, startChapter: 13, endChapter: 16 }
+  ]},
+  { id: 24, dateRange: "June 7–13", title: "Matthew 27; Mark 15; Luke 23; John 19", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 26, endChapter: 26 },
+    { testament: 'nt', bookIndex: 1, startChapter: 14, endChapter: 14 },
+    { testament: 'nt', bookIndex: 2, startChapter: 22, endChapter: 22 },
+    { testament: 'nt', bookIndex: 3, startChapter: 18, endChapter: 18 }
+  ]},
+  { id: 25, dateRange: "June 14–20", title: "Matthew 28; Mark 16; Luke 24; John 20–21", ranges: [
+    { testament: 'nt', bookIndex: 0, startChapter: 27, endChapter: 27 },
+    { testament: 'nt', bookIndex: 1, startChapter: 15, endChapter: 15 },
+    { testament: 'nt', bookIndex: 2, startChapter: 23, endChapter: 23 },
+    { testament: 'nt', bookIndex: 3, startChapter: 19, endChapter: 20 }
+  ]},
+  { id: 26, dateRange: "June 21–27", title: "Acts 1–5", ranges: [
+    { testament: 'nt', bookIndex: 4, startChapter: 0, endChapter: 4 }
+  ]},
+  { id: 27, dateRange: "June 28–July 4", title: "Acts 6–9", ranges: [
+    { testament: 'nt', bookIndex: 4, startChapter: 5, endChapter: 8 }
+  ]},
+  { id: 28, dateRange: "July 5–11", title: "Acts 10–15", ranges: [
+    { testament: 'nt', bookIndex: 4, startChapter: 9, endChapter: 14 }
+  ]},
+  { id: 29, dateRange: "July 12–18", title: "Acts 16–21", ranges: [
+    { testament: 'nt', bookIndex: 4, startChapter: 15, endChapter: 20 }
+  ]},
+  { id: 30, dateRange: "July 19–25", title: "Acts 22–28", ranges: [
+    { testament: 'nt', bookIndex: 4, startChapter: 21, endChapter: 27 }
+  ]},
+  { id: 31, dateRange: "July 26–August 1", title: "Romans 1–6", ranges: [
+    { testament: 'nt', bookIndex: 5, startChapter: 0, endChapter: 5 }
+  ]},
+  { id: 32, dateRange: "August 2–8", title: "Romans 7–16", ranges: [
+    { testament: 'nt', bookIndex: 5, startChapter: 6, endChapter: 15 }
+  ]},
+  { id: 33, dateRange: "August 9–15", title: "1 Corinthians 1–7", ranges: [
+    { testament: 'nt', bookIndex: 6, startChapter: 0, endChapter: 6 }
+  ]},
+  { id: 34, dateRange: "August 16–22", title: "1 Corinthians 8–13", ranges: [
+    { testament: 'nt', bookIndex: 6, startChapter: 7, endChapter: 12 }
+  ]},
+  { id: 35, dateRange: "August 23–29", title: "1 Corinthians 14–16", ranges: [
+    { testament: 'nt', bookIndex: 6, startChapter: 13, endChapter: 15 }
+  ]},
+  { id: 36, dateRange: "August 30–September 5", title: "2 Corinthians 1–7", ranges: [
+    { testament: 'nt', bookIndex: 7, startChapter: 0, endChapter: 6 }
+  ]},
+  { id: 37, dateRange: "September 6–12", title: "2 Corinthians 8–13", ranges: [
+    { testament: 'nt', bookIndex: 7, startChapter: 7, endChapter: 12 }
+  ]},
+  { id: 38, dateRange: "September 13–19", title: "Galatians", ranges: [
+    { testament: 'nt', bookIndex: 8, startChapter: 0, endChapter: 5 }
+  ]},
+  { id: 39, dateRange: "September 20–26", title: "Ephesians", ranges: [
+    { testament: 'nt', bookIndex: 9, startChapter: 0, endChapter: 5 }
+  ]},
+  { id: 40, dateRange: "September 27–October 3", title: "Philippians; Colossians", ranges: [
+    { testament: 'nt', bookIndex: 10, startChapter: 0, endChapter: 3 },
+    { testament: 'nt', bookIndex: 11, startChapter: 0, endChapter: 3 }
+  ]},
+  { id: 41, dateRange: "October 4–10", title: "1 and 2 Thessalonians", ranges: [
+    { testament: 'nt', bookIndex: 12, startChapter: 0, endChapter: 4 },
+    { testament: 'nt', bookIndex: 13, startChapter: 0, endChapter: 2 }
+  ]},
+  { id: 42, dateRange: "October 11–17", title: "1 and 2 Timothy; Titus; Philemon", ranges: [
+    { testament: 'nt', bookIndex: 14, startChapter: 0, endChapter: 5 },
+    { testament: 'nt', bookIndex: 15, startChapter: 0, endChapter: 3 },
+    { testament: 'nt', bookIndex: 16, startChapter: 0, endChapter: 2 },
+    { testament: 'nt', bookIndex: 17, startChapter: 0, endChapter: 0 }
+  ]},
+  { id: 43, dateRange: "October 18–24", title: "Hebrews 1–6", ranges: [
+    { testament: 'nt', bookIndex: 18, startChapter: 0, endChapter: 5 }
+  ]},
+  { id: 44, dateRange: "October 25–31", title: "Hebrews 7–13", ranges: [
+    { testament: 'nt', bookIndex: 18, startChapter: 6, endChapter: 12 }
+  ]},
+  { id: 45, dateRange: "November 1–7", title: "James", ranges: [
+    { testament: 'nt', bookIndex: 19, startChapter: 0, endChapter: 4 }
+  ]},
+  { id: 46, dateRange: "November 8–14", title: "1 and 2 Peter", ranges: [
+    { testament: 'nt', bookIndex: 20, startChapter: 0, endChapter: 4 },
+    { testament: 'nt', bookIndex: 21, startChapter: 0, endChapter: 2 }
+  ]},
+  { id: 47, dateRange: "November 15–21", title: "1, 2, and 3 John; Jude", ranges: [
+    { testament: 'nt', bookIndex: 22, startChapter: 0, endChapter: 4 },
+    { testament: 'nt', bookIndex: 23, startChapter: 0, endChapter: 0 },
+    { testament: 'nt', bookIndex: 24, startChapter: 0, endChapter: 0 },
+    { testament: 'nt', bookIndex: 25, startChapter: 0, endChapter: 0 }
+  ]},
+  { id: 48, dateRange: "November 22–28", title: "Revelation 1–5", ranges: [
+    { testament: 'nt', bookIndex: 26, startChapter: 0, endChapter: 4 }
+  ]},
+  { id: 49, dateRange: "November 29–December 5", title: "Revelation 6–14", ranges: [
+    { testament: 'nt', bookIndex: 26, startChapter: 5, endChapter: 13 }
+  ]},
+  { id: 50, dateRange: "December 6–12", title: "Revelation 15–22", ranges: [
+    { testament: 'nt', bookIndex: 26, startChapter: 14, endChapter: 21 }
+  ]},
+  { id: 51, dateRange: "December 13–19", title: "Christmas Lesson", ranges: [] },
+  { id: 52, dateRange: "December 20–26", title: "Year-End Review & Testimonies of Jesus Christ", ranges: [] }
+];
+

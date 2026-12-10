@@ -1,5 +1,6 @@
 {
-  "name": "Old Testament Reading Plan Generator",
-  "description": "Generate a customized Old Testament reading plan based on chapters, duration, and number of readers.",
-  "requestFramePermissions": []
+  "name": "Scripture Reading Plan Generator",
+  "description": "Generate a customized scripture reading plan for the Old Testament or New Testament, including Come Follow Me 2026 and 2027 schedules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
